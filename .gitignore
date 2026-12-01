@@ -1,0 +1,14 @@
+node_modules/
+.local-node/
+.next/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.env.local
+*.log
+.DS_Store
+*.zip
+src/generated/
+.local-media/

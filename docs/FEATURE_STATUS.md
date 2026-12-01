@@ -1,0 +1,33 @@
+# Feature status and project audit
+
+Checked 2026-11-08 against working tree based on `562c63c` on `main`. There are extensive pre-existing uncommitted changes. Classification: **A** implemented and locally verified; **B** implemented but mock-only/unverified against its provider; **C** partially implemented; **D** missing. Tests and type checks do not prove PostgreSQL, provider, production or operational behavior.
+
+| Feature | Class | Evidence and limits |
+|---|---|---|
+| Local authentication and account security | **A** | Local register/login/logout, one-use verification/reset tokens, secure session cookies, CSRF checks and rate limits are covered by tests and prior local HTTP/browser verification. Local accounts and mail outbox are in memory and reset on restart. |
+| Google sign-in | **B** | OAuth/id-token verification paths and tests exist; no real Google credentials or OAuth exchange was exercised. |
+| Media library and private local storage | **A** | Upload validation, quotas, owner checks, private local-disk/memory storage, download/range serving and media UI have automated and prior local flow coverage. No cloud storage or database persistence was verified. |
+| Editor and FFmpeg rendering | **C** | Settings, separate source/render outputs, FFmpeg validation and local render workflow exist. Local scheduling is in-process and lost on restart; durable render queue migration and actual queue recovery have not been verified against PostgreSQL. |
+| Collections and sharing | **C** | Collection ownership, listing and permission checks are tested. Access-request decisions and some import/deletion workflows remain incomplete; database persistence and real multi-user concurrency are unverified. |
+| Publishing cycles, scheduling and controls | **C** | Cycle creation, scheduling preview/save, selected render output, status transitions and preflight exist in domain/repository code. Migration files are present, but database application status is unknown; actual external publishing does not occur through cycle controls. |
+| Instagram OAuth, token security and eligibility | **B** | OAuth routes, one-use state, encrypted token storage/decryption boundary, refresh coordination and fail-closed eligibility have fake/memory tests. Meta OAuth, refresh, permissions and account status have not been tested with Meta. The OAuth-state migration is present; its database application status is unknown. |
+| Publishing worker and Instagram adapter | **C** | Durable attempt/lease code, standalone opt-in worker and official Graph API adapter code exist. Mock workflow tests pass; real PostgreSQL concurrency, Meta API behavior, public media reachability and live publishing are unverified. The worker is not started by Next.js or a configured deployment scheduler. |
+| Plan catalog and entitlement rules | **A** | Free, Creator, Pro and Agency catalog prices and limits are centralized and locally tested. Paid-plan entitlement depends on provider-confirmed records and pending schema; no payment was performed. |
+| Manual and recurring Razorpay billing | **B** | Owner-bound checkout intents, one-time Payment Links, subscription checkout, signatures, webhook reconciliation, cancellation, and sandbox-only API transport are tested with fake providers/fake Prisma. No Razorpay call, payment, webhook delivery, database transaction or client checkout was tested. |
+| Recurring subscription continuation | **C** | Same-subscription `PATCH remaining_count` continuation, cycle-scoped durable attempt reservation, cancellation fencing, and a one-shot opt-in runner are implemented and mock-tested. It extends only to Razorpay's documented 100-year maximum; at that boundary it enters manual review. No mechanism can promise unbounded renewal beyond that provider limit. The continuation migration is present; its database application status is unknown. |
+| Database schema and migrations | **C** | Prisma schema validates locally and migration files exist in order. Project documentation previously described the newer migrations as unapplied, but no `_prisma_migrations` history has been checked for any database; actual status is unknown. No database was connected or migration executed in this review, and fake-Prisma behavior does not verify constraints or row locks. |
+| Deployment and operations | **D** | No deployment manifest, production infrastructure, configured recurring worker scheduler, public-media host or production email service is present. Existing publishing and continuation commands require explicit opt-in and external process scheduling/configuration. |
+
+## Billing continuation design
+
+Razorpay documents a finite `total_count` or `end_at` for subscription creation, a maximum duration of 100 years, and `remaining_count` as an update parameter for changing the existing subscription's total cycles. ClipForge does not create a replacement subscription. A one-shot runner fetches provider state, only acts when no cancellation is requested and ten or fewer cycles remain, records one attempt for the current period end, and updates the same provider subscription. A timeout or mismatch is manual review; it is never blindly retried. Razorpay notes that subscription updates can be unsupported for some payment modes (including UPI in its update docs); such cases require review rather than a replacement charge.
+
+This gives one provider subscription and no overlapping subscription billing periods. It does **not** establish literal infinite renewal: a subscription reaching Razorpay's 100-year maximum is placed in manual review. The recurring `worker:subscription-continuation` command is opt-in and must be scheduled by an operator; no scheduler is configured. The continuation migration `20261107092000_subscription_continuation` is present in the working tree; its database application status is unknown until verified from each target's migration history.
+
+## Verification
+
+- `npm test` under Node 22: **607 total, 600 passed, 7 skipped, 0 failed**.
+- No database connection or migration execution was performed in this review. Migration application status remains unknown. No Meta or Razorpay API call, real payment, Instagram post, cloud resource, deployment, commit or push was performed.
+- Official Razorpay docs reviewed: [Create Subscription](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/), [Update Subscription](https://razorpay.com/docs/api/payments/subscriptions/update-subscription/) and [Cancel Subscription](https://razorpay.com/docs/api/payments/subscriptions/cancel-subscription/).
+
+ClipForge remains an early MVP, not production-ready.
